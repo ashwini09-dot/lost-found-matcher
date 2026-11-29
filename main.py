@@ -1,5 +1,5 @@
 from datetime import datetime, date
-from matcher import normalize
+from matcher import normalize, match_reports
 from storage import load_reports, save_reports
 VALID_TYPES = {"lost", "found"}
 REQUIRED_FIELDS = ["category", "description", "location", "date"]
@@ -81,6 +81,39 @@ def generate_id(reports, report_type):
     prefix = "L" if report_type.strip().lower() == "lost" else "F"
     numbers = [int(r["id"][1:]) for r in reports if r["id"].startswith(prefix)]
     return f"{prefix}{max(numbers, default=100) + 1}"
+MATCH_THRESHOLD = 50
+
+
+def find_matches(reports, report_id, min_score=MATCH_THRESHOLD):
+    """Find open reports of the opposite type that could match the given report."""
+    target = next((r for r in reports if r["id"] == report_id), None)
+    if target is None:
+        raise ValueError(f"Report '{report_id}' not found.")
+
+    opposite = "found" if target["type"] == "lost" else "lost"
+    matches = []
+    for other in reports:
+        if other["type"] != opposite or other["status"] != "Open":
+            continue
+        if target["type"] == "lost":
+            result = match_reports(target, other)
+        else:
+            result = match_reports(other, target)
+        if result["score"] >= min_score:
+            matches.append(result)
+    return sorted(matches, key=lambda m: m["score"], reverse=True)
+
+
+def print_match(m):
+    """Print a match in the format shown in the PDF."""
+    print("\nPOSSIBLE MATCH FOUND")
+    print(f"Lost Report: {m['lost_id']}")
+    print(f"Found Report: {m['found_id']}")
+    print(f"Category Match: {'Yes' if m['category_match'] else 'No'}")
+    print(f"Location Match: {'Yes' if m['location_match'] else 'No'}")
+    print(f"Keyword Match: {m['keyword_match']} ({', '.join(m['common_keywords'])})")
+    print(f"Confidence Score: {m['score']}/100")
+    print("Status: Review Required")
 def show(title, items):
     print(f"\n{title}")
     for r in items:
@@ -88,20 +121,94 @@ def show(title, items):
 
 
 
-if __name__ == "__main__":
+MENU = """
+===== LOST & FOUND MATCHER =====
+1. Register a lost item
+2. Register a found item
+3. Search reports
+4. Find matches for a report
+5. Update report status
+6. Show open reports
+7. Show all reports
+0. Exit
+"""
+
+
+def register(reports, report_type):
+    print(f"\n--- Register a {report_type} item ---")
+    category = input("Category (e.g. Electronics): ")
+    description = input("Description: ")
+    location = input("Location: ")
+    date_text = input("Date (YYYY-MM-DD): ")
+    try:
+        new_id = generate_id(reports, report_type)
+        report = create_report(new_id, report_type, category, description, location, date_text)
+    except ValueError as error:
+        print("Could not register:", error)
+        return
+    reports.append(report)
+    save_reports(reports)
+    print(f"Saved! Your report ID is {new_id}.")
+
+
+def search(reports):
+    print("\n--- Search (press Enter to skip a filter) ---")
+    category = input("Category: ")
+    location = input("Location: ")
+    show("Search results:", search_reports(reports, category, location))
+
+
+def matches_menu(reports):
+    report_id = input("\nEnter report ID (e.g. L101): ").strip().upper()
+    try:
+        matches = find_matches(reports, report_id)
+    except ValueError as error:
+        print(error)
+        return
+    if not matches:
+        print("No possible matches found.")
+    for m in matches:
+        print_match(m)
+
+
+def status_menu(reports):
+    report_id = input("\nReport ID: ").strip().upper()
+    new_status = input("New status (Open / Matched / Returned): ")
+    try:
+        update_status(reports, report_id, new_status)
+    except ValueError as error:
+        print(error)
+        return
+    save_reports(reports)
+    print("Status updated.")
+
+
+def main():
     reports = load_reports()
-    print(f"Loaded {len(reports)} reports from file.")
+    while True:
+        print(MENU)
+        choice = input("Choose an option: ").strip()
 
-    if not reports:
-        samples = [
-            ("lost", "Electronics", "Black wireless earbuds", "Metro Station", "2026-09-15"),
-            ("found", "Electronics", "Black wireless earbuds case", "Metro Station", "2026-09-15"),
-            ("found", "Wallet", "Brown leather wallet", "Library", "2026-09-14"),
-        ]
-        for rtype, cat, desc, loc, d in samples:
-            new_id = generate_id(reports, rtype)
-            reports.append(create_report(new_id, rtype, cat, desc, loc, d))
-        save_reports(reports)
-        print("Created sample reports and saved them.")
+        if choice == "1":
+            register(reports, "lost")
+        elif choice == "2":
+            register(reports, "found")
+        elif choice == "3":
+            search(reports)
+        elif choice == "4":
+            matches_menu(reports)
+        elif choice == "5":
+            status_menu(reports)
+        elif choice == "6":
+            show("Open reports:", get_open_reports(reports))
+        elif choice == "7":
+            show("All reports:", reports)
+        elif choice == "0":
+            print("Goodbye!")
+            break
+        else:
+            print("Invalid choice. Please enter a number from the menu.")
 
-    show("All reports:", reports)
+
+if __name__ == "__main__":
+    main()

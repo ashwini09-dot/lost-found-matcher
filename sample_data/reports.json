@@ -25,5 +25,14 @@
     "location": "Library",
     "date": "2026-09-14",
     "status": "Open"
+  },
+  {
+    "id": "F103",
+    "type": "found",
+    "category": "electronics",
+    "description": "laptop",
+    "location": "lab",
+    "date": "2026-11-28",
+    "status": "Open"
   }
 ]
