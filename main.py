@@ -1,5 +1,6 @@
 from datetime import datetime, date
 from matcher import normalize
+from storage import load_reports, save_reports
 VALID_TYPES = {"lost", "found"}
 REQUIRED_FIELDS = ["category", "description", "location", "date"]
 
@@ -74,30 +75,33 @@ def update_status(reports, report_id, new_status):
 def get_open_reports(reports):
     """Return all reports whose status is Open."""
     return [report for report in reports if report["status"] == "Open"]
+
+def generate_id(reports, report_type):
+    """Create the next ID: L101, L102... for lost, F101, F102... for found."""
+    prefix = "L" if report_type.strip().lower() == "lost" else "F"
+    numbers = [int(r["id"][1:]) for r in reports if r["id"].startswith(prefix)]
+    return f"{prefix}{max(numbers, default=100) + 1}"
 def show(title, items):
     print(f"\n{title}")
     for r in items:
         print(f"  {r['id']} | {r['type']:5} | {r['category']:11} | {r['location']:14} | {r['status']}")
 
 
+
 if __name__ == "__main__":
-    reports = [
-        create_report("L101", "lost", "Electronics", "Black wireless earbuds", "Metro Station", "2026-09-15"),
-        create_report("F205", "found", "Electronics", "Black wireless earbuds case", "Metro Station", "2026-09-15"),
-        create_report("F300", "found", "Wallet", "Brown leather wallet", "Library", "2026-09-14"),
-        create_report("L102", "lost", "Wallet", "Brown wallet", "Library", "2026-09-13"),
-    ]
+    reports = load_reports()
+    print(f"Loaded {len(reports)} reports from file.")
 
-    show("Category = electronics:", search_reports(reports, category="electronics"))
-    show("Location contains 'metro':", search_reports(reports, location="metro"))
-    show("Wallet at Library:", search_reports(reports, category="Wallet", location="library"))
+    if not reports:
+        samples = [
+            ("lost", "Electronics", "Black wireless earbuds", "Metro Station", "2026-09-15"),
+            ("found", "Electronics", "Black wireless earbuds case", "Metro Station", "2026-09-15"),
+            ("found", "Wallet", "Brown leather wallet", "Library", "2026-09-14"),
+        ]
+        for rtype, cat, desc, loc, d in samples:
+            new_id = generate_id(reports, rtype)
+            reports.append(create_report(new_id, rtype, cat, desc, loc, d))
+        save_reports(reports)
+        print("Created sample reports and saved them.")
 
-    update_status(reports, "L101", "matched")
-    show("Open reports after marking L101 Matched:", get_open_reports(reports))
-
-    for bad in [("L999", "Returned"), ("L102", "lost")]:
-        try:
-            update_status(reports, *bad)
-        except ValueError as error:
-            print("\nRejected correctly:", error)
-            
+    show("All reports:", reports)

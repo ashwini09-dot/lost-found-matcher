@@ -1,0 +1,29 @@
+[
+  {
+    "id": "L101",
+    "type": "lost",
+    "category": "Electronics",
+    "description": "Black wireless earbuds",
+    "location": "Metro Station",
+    "date": "2026-09-15",
+    "status": "Open"
+  },
+  {
+    "id": "F101",
+    "type": "found",
+    "category": "Electronics",
+    "description": "Black wireless earbuds case",
+    "location": "Metro Station",
+    "date": "2026-09-15",
+    "status": "Open"
+  },
+  {
+    "id": "F102",
+    "type": "found",
+    "category": "Wallet",
+    "description": "Brown leather wallet",
+    "location": "Library",
+    "date": "2026-09-14",
+    "status": "Open"
+  }
+]
